@@ -95,6 +95,13 @@ public class ObstacleSpawner : MonoBehaviour
         Vector3 position = new Vector3(spawnX, y, 0f);
 
         GameObject instance = Instantiate(prefab, position, Quaternion.identity);
+        instance.tag = "Obstacle";
+
+        foreach (Transform child in instance.transform)
+        {
+            child.gameObject.tag = "Obstacle";
+        }
+
         activeObstacles.Add(instance.transform);
     }
 

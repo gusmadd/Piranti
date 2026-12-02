@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
@@ -10,15 +11,15 @@ public class PlayerHoldJump : MonoBehaviour
     [Header("Jump Height (Potentiometer)")]
     [SerializeField] private float minJumpForce = 5f;
     [SerializeField] private float maxJumpForce = 14f;
-    [SerializeField] private int analogMin = 0;
-    [SerializeField] private int analogMax = 1023;
+    [SerializeField] private int analogMin = 1;
+    [SerializeField] private int analogMax = 100;
 
     [Header("Ground Check")]
     [SerializeField] private Transform groundCheckPoint;
     [SerializeField] private float groundCheckRadius = 0.15f;
 
     [Header("Crouch")]
-    [SerializeField] private bool enableCrouch = false;
+    [SerializeField] private bool enableCrouch = true;
     [SerializeField] private float crouchScaleY = 0.5f;
 
     [Header("Runtime State")]
@@ -36,6 +37,7 @@ public class PlayerHoldJump : MonoBehaviour
     public bool IsCrouching => isCrouching;
     public bool IsConnected => isConnected;
     public float CurrentJumpForce => jumpForce;
+    public event Action<Collision2D> ObstacleHit;
 
     private void Awake()
     {
@@ -114,6 +116,14 @@ public class PlayerHoldJump : MonoBehaviour
             isButtonHeld = false;
             isCrouchHeld = false;
             ApplyCrouch();
+        }
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (collision.collider.CompareTag("Obstacle"))
+        {
+            ObstacleHit?.Invoke(collision);
         }
     }
 

@@ -21,12 +21,13 @@ public class ControllerStatusUI : MonoBehaviour
     [Header("Simulasi Keyboard")]
     [SerializeField] private Key jumpButtonKey = Key.W;
     [SerializeField] private Key crouchButtonKey = Key.S;
-    [SerializeField] private bool enableCrouch = false;
+    [SerializeField] private bool enableCrouch = true;
     [SerializeField] private Key connectionToggleKey = Key.C;
     [SerializeField] private bool startConnected = true;
     [SerializeField] private bool useKeyboardSimulation = true;
 
     public bool IsConnected { get; private set; }
+    public int LastPower { get; private set; }
     public event Action<bool> ConnectionChanged;
     public event Action<bool> ButtonHoldStateChanged;
     public event Action<bool> CrouchStateChanged;
@@ -93,6 +94,8 @@ public class ControllerStatusUI : MonoBehaviour
 
     public void SetJumpHeightFromAnalog(int analogValue)
     {
+        LastPower = analogValue;
+
         if (player != null)
         {
             player.SetJumpHeightFromAnalog(analogValue);

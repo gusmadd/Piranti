@@ -13,7 +13,11 @@ public class ArduinoSerialController : MonoBehaviour
     [SerializeField] private string portName = "COM3";
     [SerializeField] private int baudRate = 9600;
     [SerializeField] private bool connectOnStart = true;
+    [SerializeField] private float reconnectDelay = 2f;
     [SerializeField] private bool autoDisableKeyboard = true;
+
+    [Header("Debug")]
+    [SerializeField] private bool logIncoming = true;
 
     private readonly ConcurrentQueue<string> receivedLines = new ConcurrentQueue<string>();
     private readonly ConcurrentQueue<string> pendingErrors = new ConcurrentQueue<string>();
@@ -21,6 +25,9 @@ public class ArduinoSerialController : MonoBehaviour
     private readonly object bufferLock = new object();
     private SerialPort serialPort;
     private bool keyboardDisabled;
+    private float nextConnectAttempt;
+    private float lastDataAt;
+    private bool warnedNoData;
 
     public bool IsPortOpen => serialPort != null && serialPort.IsOpen;
 
@@ -42,6 +49,24 @@ public class ArduinoSerialController : MonoBehaviour
 
     private void Update()
     {
+        if (!IsPortOpen && connectOnStart && Time.realtimeSinceStartup >= nextConnectAttempt)
+        {
+            Connect();
+        }
+
+        if (IsPortOpen)
+        {
+            ReadSerial();
+
+            if (!warnedNoData && Time.realtimeSinceStartup - lastDataAt > 5f)
+            {
+                warnedNoData = true;
+                pendingErrors.Enqueue(
+                    "[Arduino] Port terbuka tapi belum ada data. Cek Port Name & Baud Rate, dan tutup Serial Monitor."
+                );
+            }
+        }
+
         while (receivedLines.TryDequeue(out string line))
         {
             ParseLine(line);
@@ -64,14 +89,40 @@ public class ArduinoSerialController : MonoBehaviour
         {
             serialPort = new SerialPort(portName, baudRate);
             serialPort.NewLine = "\n";
-            serialPort.DataReceived += OnDataReceived;
+            serialPort.ReadTimeout = 1;
             serialPort.Open();
+            lastDataAt = Time.realtimeSinceStartup;
+            warnedNoData = false;
             Debug.Log("[Arduino] Terhubung ke " + portName + " @" + baudRate);
         }
         catch (Exception exception)
         {
             pendingErrors.Enqueue("[Arduino] Gagal membuka " + portName + ": " + exception.Message);
-            serialPort = null;
+
+            if (serialPort != null)
+            {
+                serialPort.Dispose();
+                serialPort = null;
+            }
+
+            nextConnectAttempt = Time.realtimeSinceStartup + reconnectDelay;
+        }
+    }
+
+    public void SendBuzzerTrigger()
+    {
+        if (!IsPortOpen)
+        {
+            return;
+        }
+
+        try
+        {
+            serialPort.Write("1");
+        }
+        catch (Exception exception)
+        {
+            pendingErrors.Enqueue("[Arduino] Gagal kirim buzzer: " + exception.Message);
         }
     }
 
@@ -81,8 +132,6 @@ public class ArduinoSerialController : MonoBehaviour
         {
             return;
         }
-
-        serialPort.DataReceived -= OnDataReceived;
 
         if (serialPort.IsOpen)
         {
@@ -105,17 +154,18 @@ public class ArduinoSerialController : MonoBehaviour
         Disconnect();
     }
 
-    private void OnDataReceived(object sender, SerialDataReceivedEventArgs eventArgs)
+    private void ReadSerial()
     {
-        SerialPort port = sender as SerialPort;
-        if (port == null)
-        {
-            return;
-        }
-
         try
         {
-            string chunk = port.ReadExisting();
+            if (serialPort.BytesToRead <= 0)
+            {
+                return;
+            }
+
+            string chunk = serialPort.ReadExisting();
+            lastDataAt = Time.realtimeSinceStartup;
+
             lock (bufferLock)
             {
                 lineBuffer.Append(chunk);
@@ -154,14 +204,29 @@ public class ArduinoSerialController : MonoBehaviour
 
     private void ParseLine(string rawLine)
     {
-        string line = rawLine.Replace(" ", string.Empty);
-        if (line.Length < 3 || line[1] != ':')
+        if (logIncoming)
+        {
+            Debug.Log("[Arduino RX] " + rawLine);
+        }
+
+        string[] tokens = rawLine.Split(',');
+        foreach (string token in tokens)
+        {
+            ParseToken(token);
+        }
+    }
+
+    private void ParseToken(string rawToken)
+    {
+        string line = rawToken.Replace(" ", string.Empty);
+        int separator = line.IndexOf(':');
+        if (separator <= 0 || separator >= line.Length - 1)
         {
             return;
         }
 
-        char key = char.ToUpperInvariant(line[0]);
-        if (!int.TryParse(line.Substring(2), out int value))
+        string key = line.Substring(0, separator).ToUpperInvariant();
+        if (!int.TryParse(line.Substring(separator + 1), out int value))
         {
             return;
         }
@@ -174,14 +239,29 @@ public class ArduinoSerialController : MonoBehaviour
 
         switch (key)
         {
-            case 'P':
+            case "P":
+            case "POWER":
                 controllerStatus?.SetJumpHeightFromAnalog(value);
                 break;
-            case 'J':
+            case "J":
                 controllerStatus?.SetButtonHoldState(value == 1);
                 break;
-            case 'C':
+            case "JUMP":
+                if (value > 0)
+                {
+                    controllerStatus?.SetJumpHeightFromAnalog(value);
+                }
+
+                controllerStatus?.SetButtonHoldState(value > 0);
+                break;
+            case "C":
+            case "CONNECT":
+            case "CONNECTED":
                 controllerStatus?.SetConnectionState(value == 1);
+                break;
+            case "S":
+            case "CROUCH":
+                controllerStatus?.SetCrouchState(value == 1);
                 break;
         }
     }

@@ -12,7 +12,7 @@ using UnityEngine.UI;
 public class SceneSetup
 {
     private const string ScenePath = "Assets/Scenes/SampleScene.unity";
-    private const string SetupPrefKey = "Piranti_SceneSetup_Applied_v3";
+    private const string SetupPrefKey = "Piranti_SceneSetup_Applied_v5";
 
     static SceneSetup()
     {
@@ -97,12 +97,12 @@ public class SceneSetup
         playerSettings.FindProperty("jumpForce").floatValue = 10f;
         playerSettings.FindProperty("minJumpForce").floatValue = 5f;
         playerSettings.FindProperty("maxJumpForce").floatValue = 14f;
-        playerSettings.FindProperty("analogMin").intValue = 0;
-        playerSettings.FindProperty("analogMax").intValue = 1023;
+        playerSettings.FindProperty("analogMin").intValue = 1;
+        playerSettings.FindProperty("analogMax").intValue = 100;
         playerSettings.FindProperty("groundLayer").intValue = 1 << groundLayer;
         playerSettings.FindProperty("groundCheckPoint").objectReferenceValue = groundCheck;
         playerSettings.FindProperty("groundCheckRadius").floatValue = 0.15f;
-        playerSettings.FindProperty("enableCrouch").boolValue = false;
+        playerSettings.FindProperty("enableCrouch").boolValue = true;
         playerSettings.FindProperty("crouchScaleY").floatValue = 0.5f;
         playerSettings.ApplyModifiedPropertiesWithoutUndo();
 
@@ -111,6 +111,10 @@ public class SceneSetup
         TextMeshProUGUI statusText = SetupStatusText(canvas.transform);
         Image statusIndicator = SetupStatusIndicator(canvas.transform);
         Button toggleButton = SetupToggleButton(canvas.transform);
+        TextMeshProUGUI powerText = SetupPowerText(canvas.transform);
+        TextMeshProUGUI jumpText = SetupJumpText(canvas.transform);
+        TextMeshProUGUI crouchText = SetupCrouchText(canvas.transform);
+        TextMeshProUGUI gameOverText = SetupGameOverText(canvas.transform);
         SetupEventSystem();
 
         ControllerStatusUI status = SetupControllerManager(
@@ -119,10 +123,21 @@ public class SceneSetup
             statusIndicator,
             toggleButton
         );
-        SetupSerialController(status);
+        ArduinoSerialController serial = SetupSerialController(status);
 
         ParallaxGround parallax = SetupParallax(ground);
-        SetupObstacleSpawner(parallax);
+        ObstacleSpawner spawner = SetupObstacleSpawner(parallax);
+        SetupGameManager(
+            controller,
+            spawner,
+            parallax,
+            status,
+            serial,
+            powerText,
+            jumpText,
+            crouchText,
+            gameOverText
+        );
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -253,6 +268,106 @@ public class SceneSetup
         return text;
     }
 
+    private static TextMeshProUGUI SetupPowerText(Transform parent)
+    {
+        GameObject textObject = CreateUIObject("PowerText", parent);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(30f, -120f);
+        rect.sizeDelta = new Vector2(500f, 70f);
+
+        TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
+        TMP_FontAsset font = GetDefaultFont();
+        if (font != null)
+        {
+            text.font = font;
+        }
+        text.text = "Power: 0";
+        text.fontSize = 32f;
+        text.color = Color.white;
+        text.alignment = TextAlignmentOptions.TopLeft;
+        text.raycastTarget = false;
+
+        return text;
+    }
+
+    private static TextMeshProUGUI SetupJumpText(Transform parent)
+    {
+        GameObject textObject = CreateUIObject("JumpText", parent);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(30f, -190f);
+        rect.sizeDelta = new Vector2(500f, 70f);
+
+        TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
+        TMP_FontAsset font = GetDefaultFont();
+        if (font != null)
+        {
+            text.font = font;
+        }
+        text.text = "Jump: FALSE";
+        text.fontSize = 32f;
+        text.color = Color.white;
+        text.alignment = TextAlignmentOptions.TopLeft;
+        text.raycastTarget = false;
+
+        return text;
+    }
+
+    private static TextMeshProUGUI SetupCrouchText(Transform parent)
+    {
+        GameObject textObject = CreateUIObject("CrouchText", parent);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(30f, -260f);
+        rect.sizeDelta = new Vector2(500f, 70f);
+
+        TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
+        TMP_FontAsset font = GetDefaultFont();
+        if (font != null)
+        {
+            text.font = font;
+        }
+        text.text = "Crouch: FALSE";
+        text.fontSize = 32f;
+        text.color = Color.white;
+        text.alignment = TextAlignmentOptions.TopLeft;
+        text.raycastTarget = false;
+
+        return text;
+    }
+
+    private static TextMeshProUGUI SetupGameOverText(Transform parent)
+    {
+        GameObject textObject = CreateUIObject("GameOverText", parent);
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(1000f, 300f);
+
+        TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
+        TMP_FontAsset font = GetDefaultFont();
+        if (font != null)
+        {
+            text.font = font;
+        }
+        text.text = "GAME OVER\nTekan R untuk restart";
+        text.fontSize = 64f;
+        text.color = new Color(1f, 0.3f, 0.3f, 1f);
+        text.alignment = TextAlignmentOptions.Center;
+        text.raycastTarget = false;
+
+        return text;
+    }
+
     private static Image SetupStatusIndicator(Transform parent)
     {
         GameObject imageObject = CreateUIObject("StatusIndicator", parent);
@@ -332,15 +447,15 @@ public class SceneSetup
         Button toggleButton
     )
     {
-        GameObject manager = GameObject.Find("ControllerManager");
-        if (manager == null)
-        {
-            manager = new GameObject("ControllerManager");
-        }
-
-        ControllerStatusUI status = manager.GetComponent<ControllerStatusUI>();
+        ControllerStatusUI status = UnityEngine.Object.FindFirstObjectByType<ControllerStatusUI>();
         if (status == null)
         {
+            GameObject manager = GameObject.Find("ControllerManager");
+            if (manager == null)
+            {
+                manager = new GameObject("ControllerManager");
+            }
+
             status = manager.AddComponent<ControllerStatusUI>();
         }
 
@@ -353,7 +468,7 @@ public class SceneSetup
         settings.FindProperty("disconnectedColor").colorValue = new Color(1f, 0.25f, 0.25f, 1f);
         settings.FindProperty("jumpButtonKey").enumValueIndex = (int)Key.W;
         settings.FindProperty("crouchButtonKey").enumValueIndex = (int)Key.S;
-        settings.FindProperty("enableCrouch").boolValue = false;
+        settings.FindProperty("enableCrouch").boolValue = true;
         settings.FindProperty("connectionToggleKey").enumValueIndex = (int)Key.C;
         settings.FindProperty("startConnected").boolValue = true;
         settings.FindProperty("useKeyboardSimulation").boolValue = true;
@@ -362,7 +477,7 @@ public class SceneSetup
         return status;
     }
 
-    private static void SetupSerialController(ControllerStatusUI status)
+    private static ArduinoSerialController SetupSerialController(ControllerStatusUI status)
     {
         GameObject serialObject = GameObject.Find("ArduinoSerialController");
         if (serialObject == null)
@@ -382,7 +497,10 @@ public class SceneSetup
         settings.FindProperty("baudRate").intValue = 9600;
         settings.FindProperty("connectOnStart").boolValue = true;
         settings.FindProperty("autoDisableKeyboard").boolValue = true;
+        settings.FindProperty("logIncoming").boolValue = true;
         settings.ApplyModifiedPropertiesWithoutUndo();
+
+        return serial;
     }
 
     private static ParallaxGround SetupParallax(GameObject ground)
@@ -418,7 +536,7 @@ public class SceneSetup
         return parallax;
     }
 
-    private static void SetupObstacleSpawner(ParallaxGround parallax)
+    private static ObstacleSpawner SetupObstacleSpawner(ParallaxGround parallax)
     {
         GameObject spawnerObject = GameObject.Find("ObstacleSpawner");
         if (spawnerObject == null)
@@ -451,6 +569,46 @@ public class SceneSetup
         settings.FindProperty("speedIncreasePerSecond").floatValue = 0.12f;
         settings.FindProperty("secondsPerLevel").floatValue = 12f;
         settings.FindProperty("parallaxGround").objectReferenceValue = parallax;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+
+        return spawner;
+    }
+
+    private static void SetupGameManager(
+        PlayerHoldJump player,
+        ObstacleSpawner spawner,
+        ParallaxGround parallax,
+        ControllerStatusUI status,
+        ArduinoSerialController serial,
+        TextMeshProUGUI powerText,
+        TextMeshProUGUI jumpText,
+        TextMeshProUGUI crouchText,
+        TextMeshProUGUI gameOverText
+    )
+    {
+        GameObject managerObject = GameObject.Find("GameManager");
+        if (managerObject == null)
+        {
+            managerObject = new GameObject("GameManager");
+        }
+
+        GameManager gameManager = managerObject.GetComponent<GameManager>();
+        if (gameManager == null)
+        {
+            gameManager = managerObject.AddComponent<GameManager>();
+        }
+
+        SerializedObject settings = new SerializedObject(gameManager);
+        settings.FindProperty("player").objectReferenceValue = player;
+        settings.FindProperty("obstacleSpawner").objectReferenceValue = spawner;
+        settings.FindProperty("parallaxGround").objectReferenceValue = parallax;
+        settings.FindProperty("controllerStatus").objectReferenceValue = status;
+        settings.FindProperty("serialController").objectReferenceValue = serial;
+        settings.FindProperty("powerText").objectReferenceValue = powerText;
+        settings.FindProperty("jumpText").objectReferenceValue = jumpText;
+        settings.FindProperty("crouchText").objectReferenceValue = crouchText;
+        settings.FindProperty("gameOverText").objectReferenceValue = gameOverText;
+        settings.FindProperty("restartKey").enumValueIndex = (int)Key.R;
         settings.ApplyModifiedPropertiesWithoutUndo();
     }
 }
